@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WORKSPACE_ROOT="${TOWAFLOW_WORKSPACE:-/workspace}"
+VENV_PYTHON="/opt/towaflow-venv/bin/python"
+SKIP_PLAYWRIGHT=0
+
+usage() {
+    cat <<'EOF'
+Usage: towaflow-dev-sync [--skip-playwright]
+
+Install or update TowaFlow's hash-pinned Python dependencies, editable sibling
+packages (towaflow-runtime, towaflow-runner, towaflow), and matching Playwright
+Chromium browser inside /opt/towaflow-venv.
+
+Environment variables:
+  TOWAFLOW_WORKSPACE   Parent directory containing sibling repos (default: /workspace)
+EOF
+}
+
+for arg in "$@"; do
+    case "${arg}" in
+        --skip-playwright)
+            SKIP_PLAYWRIGHT=1
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "[towaflow-dev-sync] Error: unknown option '${arg}'" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+
+TOWAFLOW_DIR="${WORKSPACE_ROOT}/towaflow"
+RUNTIME_DIR="${WORKSPACE_ROOT}/towaflow-runtime"
+RUNNER_DIR="${WORKSPACE_ROOT}/towaflow-runner"
+
+for repo_dir in "${TOWAFLOW_DIR}" "${RUNTIME_DIR}" "${RUNNER_DIR}"; do
+    if [[ ! -d "${repo_dir}" ]]; then
+        echo "[towaflow-dev-sync] Error: required repository not found: ${repo_dir}" >&2
+        echo "[towaflow-dev-sync] Clone towaflow, towaflow-runtime, and towaflow-runner side by side under ${WORKSPACE_ROOT}." >&2
+        exit 1
+    fi
+done
+
+if [[ ! -x "${VENV_PYTHON}" ]]; then
+    echo "[towaflow-dev-sync] Error: ${VENV_PYTHON} not found." >&2
+    exit 1
+fi
+
+echo "[towaflow-dev-sync] Installing hash-pinned dependencies from ${TOWAFLOW_DIR}..."
+"${VENV_PYTHON}" -m pip install \
+    --require-hashes \
+    -r "${TOWAFLOW_DIR}/requirements.txt" \
+    -r "${TOWAFLOW_DIR}/requirements-dev.txt"
+
+echo "[towaflow-dev-sync] Installing sibling packages in editable mode (--no-deps)..."
+"${VENV_PYTHON}" -m pip install --no-deps \
+    -e "${RUNTIME_DIR}" \
+    -e "${RUNNER_DIR}" \
+    -e "${TOWAFLOW_DIR}"
+
+if [[ "${SKIP_PLAYWRIGHT}" -eq 0 ]]; then
+    echo "[towaflow-dev-sync] Ensuring Playwright Chromium matches installed Playwright version..."
+    "${VENV_PYTHON}" -m playwright install chromium
+fi
+
+echo "[towaflow-dev-sync] Done."

@@ -1,0 +1,49 @@
+name: towaflow-dev
+
+services:
+  dind:
+    image: docker:dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      - docker-data:/var/lib/docker
+      - ${WORKSPACE_DIR:-..}:/workspace
+      - dev-tmp:/tmp/towaflow-tmp
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  dev:
+    build: .
+    init: true
+    stdin_open: true
+    tty: true
+    command: ["sleep", "infinity"]
+    depends_on:
+      dind:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DOCKER_HOST: tcp://dind:2375
+      TMPDIR: /tmp/towaflow-tmp
+      AGENT_TOOLS: ${AGENT_TOOLS:-}
+    ports:
+      - "127.0.0.1:${TOWAFLOW_PORT:-8765}:8765"
+    volumes:
+      - ${WORKSPACE_DIR:-..}:/workspace
+      - dev-tmp:/tmp/towaflow-tmp
+      - agent-home:/home/agent
+      - towaflow-venv:/opt/towaflow-venv
+      - playwright-browsers:/opt/ms-playwright
+
+volumes:
+  docker-data:
+  dev-tmp:
+  agent-home:
+  towaflow-venv:
+  playwright-browsers:
